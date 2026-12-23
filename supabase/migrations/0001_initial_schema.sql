@@ -231,15 +231,9 @@ using (
   )
 );
 
-create policy "Members can read room membership"
+create policy "Users can read their own room membership"
 on public.room_members for select to authenticated
-using (
-  user_id = auth.uid()
-  or exists (
-    select 1 from public.rooms r
-    where r.id = room_id and r.owner_id = auth.uid()
-  )
-);
+using (user_id = auth.uid());
 
 create policy "Room members can read room messages"
 on public.room_messages for select to authenticated

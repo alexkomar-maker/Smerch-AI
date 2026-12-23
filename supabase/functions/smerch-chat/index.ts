@@ -1,8 +1,8 @@
-// Smerch AI server-side Gemini gateway.
-// Deploy with Supabase CLI after creating a Supabase project.
-// Set GEMINI_API_KEY as a Supabase Function secret; never put it in the Android app.
+// Smerch AI server-side Groq gateway.
+// Deploy with Supabase after creating a project.
+// Set GROQ_API_KEY as a Supabase Function secret; never put it in the Android app.
 
-const MODEL = "gemini-3.5-flash-lite";
+const MODEL = "openai/gpt-oss-120b";
 const MAX_MESSAGES = 20;
 const MAX_TEXT_LENGTH = 16_000;
 
@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Sign in to Smerch AI first." }, 401);
   }
 
-  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  const apiKey = Deno.env.get("GROQ_API_KEY");
   if (!apiKey) return json({ error: "AI service is not configured yet." }, 503);
 
   let body: { messages?: unknown; system_prompt?: unknown };
@@ -46,37 +46,37 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Too many messages in one request." }, 400);
   }
 
-  const contents = [];
-  for (const item of body.messages) {
-    if (!item || typeof item !== "object") continue;
-    const role = item.role === "assistant" ? "model" : item.role === "user" ? "user" : null;
-    const text = typeof item.content === "string" ? item.content.trim() : "";
-    if (!role || !text || text.length > MAX_TEXT_LENGTH) continue;
-    contents.push({ role, parts: [{ text }] });
-  }
-  if (contents.length === 0 || contents[contents.length - 1].role !== "user") {
-    return json({ error: "The last message must be a non-empty user message." }, 400);
-  }
-
+  const messages: Array<{ role: string; content: string }> = [];
   const systemPrompt = typeof body.system_prompt === "string"
     ? body.system_prompt.slice(0, 4_000)
     : "";
+  if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
 
-  const payload: Record<string, unknown> = {
-    contents,
-    generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
-  };
-  if (systemPrompt) payload.systemInstruction = { parts: [{ text: systemPrompt }] };
+  for (const item of body.messages) {
+    if (!item || typeof item !== "object") continue;
+    const role = item.role === "assistant" ? "assistant" : item.role === "user" ? "user" : null;
+    const content = typeof item.content === "string" ? item.content.trim() : "";
+    if (!role || !content || content.length > MAX_TEXT_LENGTH) continue;
+    messages.push({ role, content });
+  }
+  if (messages.length === 0 || messages[messages.length - 1].role !== "user") {
+    return json({ error: "The last message must be a non-empty user message." }, 400);
+  }
 
   try {
-    const upstream = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify(payload),
+    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey,
       },
-    );
+      body: JSON.stringify({
+        model: MODEL,
+        messages,
+        temperature: 0.7,
+        max_tokens: 2048,
+      }),
+    });
 
     const result = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
@@ -89,13 +89,11 @@ Deno.serve(async (req: Request) => {
       }, status);
     }
 
-    const answer = result?.candidates?.[0]?.content?.parts
-      ?.map((part: { text?: string }) => part.text ?? "")
-      .join("")
-      .trim();
-
-    if (!answer) return json({ error: "ИИ вернул пустой ответ. Попробуй ещё раз." }, 502);
-    return json({ answer, model: MODEL });
+    const answer = result?.choices?.[0]?.message?.content;
+    if (typeof answer !== "string" || !answer.trim()) {
+      return json({ error: "ИИ вернул пустой ответ. Попробуй ещё раз." }, 502);
+    }
+    return json({ answer: answer.trim(), model: MODEL });
   } catch {
     return json({ error: "Не удалось связаться с сервером ИИ. Проверь интернет." }, 503);
   }

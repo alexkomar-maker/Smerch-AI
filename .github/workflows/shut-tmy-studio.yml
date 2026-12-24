@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         working-directory: studio
         run: npm install
+      - name: Prepare web assets
+        working-directory: studio
+        run: mkdir -p www && cp index.html manifest.webmanifest sw.js www/
       - name: Generate Android project
         working-directory: studio
         run: npx cap add android

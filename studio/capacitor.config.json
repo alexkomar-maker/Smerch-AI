@@ -1,0 +1,6 @@
+{
+  "appId": "com.soundstudio.app",
+  "appName": "Sound Studio",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}

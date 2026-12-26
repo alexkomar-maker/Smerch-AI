@@ -49,10 +49,10 @@ create policy "Owners manage their prereleases" on public.song_prereleases
 grant select, insert, update, delete on public.song_prereleases to authenticated;
 
 create or replace function public.list_public_song_prereleases()
-returns table(title text, status text, owner_name text)
+returns table(title text)
 language sql security definer set search_path = public
-as $$
-  select p.title, p.status, p.owner_name
+as $
+  select p.title
   from public.song_prereleases p
   where p.visibility = 'public'
   order by p.updated_at desc;
